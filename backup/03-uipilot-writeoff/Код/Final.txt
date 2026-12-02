@@ -1,0 +1,160 @@
+--lua
+local prod = true
+
+-- точка над допиком начальной страницы
+local home_x = 17
+local home_y = 33
+local tab = nil
+
+function sendTab(a)
+    if a > 0 then
+        for i = 1, a do
+            sendex("{Tab}")
+            wait(300)
+        end
+    else
+        for i = a, -1 do
+            sendex("~{Tab}")
+            wait(300)
+        end
+    end
+end
+
+--- Возвращает массив координат конца вкладки
+function getTabs()
+    wait(1000)
+    x, y, width, height, errorcode = windowpos (workwindow())
+    findcolor (home_x, home_y, width, home_y, 1, 1, [[('10526880')]], '%tabs', 2, 10, 3)
+    return tabs
+end
+
+-- Переключает tab на откытый popup
+function activatePopup()
+    x, y, width, height, errorcode = windowpos (workwindow())
+    kleft(math.ceil(width / 2), math.ceil(height / 2))
+end
+
+-- Ожидание открытия вкладки
+function waitTab(n)
+    local tabs = {}
+
+    -- ждем, пока вкладок не станет n или больше
+    repeat
+        tabs = getTabs() or {}
+        wait(250)
+    until #tabs >= n
+
+    x, y = unpack(unpack(tabs, n))
+
+    while (not (color(x - 5, y) == 16777215)) do
+        log ('Ждем вкладку')
+        wait(350)
+    end
+
+    return unpack(tabs, n)
+end
+
+::start::
+
+-- клик по вкладке Заказы клиентов
+kleft(278, 48)
+wait (1000)
+
+-- Нажать Enter (открыть выделенный заказ)
+send("Enter")
+wait(100)
+
+-- ждем загрузки вкладки order
+waitTab(3)
+
+-- 2. Отчеты -> Связанные документы
+sendTab(-5) -- табаемся до кнопки Отчеты
+wait(250)
+send("down")
+wait(250)
+send("up") -- тут выбран пункт Связанные документы
+send("Enter")
+wait(2000)
+-- Ждать вкладку Связанные документы
+waitTab(4)
+wait(3000)
+
+send("down") -- тут выбран Расходный ордер
+
+if not prod then
+    --send("down") -- еще раз, т.к. это тест
+    wait(400)
+end
+
+wait(500)
+send("Enter")
+
+-- Ждать вкладку Расходный ордер
+waitTab(5)
+wait(500)
+sendTab(1) -- табаемся до поля Статус
+wait(300)
+
+-- Узнаем, что за статус
+clipboard ("xxx")
+sendex ("^c")
+local statusText = clipboard()
+local correctStatus = statusText == "К отбору"
+
+if correctStatus then
+    for i = 1, 5 do
+         send("down")
+         wait(100)
+    end
+    send("Enter") -- выбрали статус Откгружен
+    wait(1000)
+
+    activatePopup() -- tab на кнопку Cancel
+    wait(500)
+
+    if prod then
+        sendTab(1) -- меняем до ОК
+        wait(400)
+    end
+
+    send("{Spacebar}")
+
+    wait(400)
+    if prod then
+        wait(5000)
+       sendTab(-13) -- табаемся до Провести и закрыть
+       send("Enter")
+       wait(5000)
+       waitTab(4)
+    else
+        tab = waitTab(5)
+        x, y = unpack(tab)
+        middle(x - 5, y)
+        wait(500)
+        sendTab(1)
+        wait(500)
+        send("{Spacebar}") -- не сохранять изменения
+        wait(1000)
+    end
+else
+    -- стутус кривой, ничего не проводим, закрывает вкладку 5, расходный ордер
+    tab = waitTab(5)
+    x, y = unpack(tab)
+    middle(x - 5, y)
+    wait(500)
+end
+
+-- закрыть вкладки с 4 по 3
+for i = 4, 3 , -1 do
+    tab = waitTab(i)
+    x, y = unpack(tab)
+    middle(x - 5, y)
+    wait(1000)
+end
+
+-- перейти к следующему заказу
+send('down')
+wait(1000)
+
+goto start
+end_script()
